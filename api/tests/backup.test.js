@@ -245,6 +245,8 @@ describe.skipIf(!HAS_PG_TOOLS)('runBackup — de bout en bout (vrai pg_dump)', (
     expect(sql).not.toMatch(/OWNER TO/);
     // Pas de CREATE DATABASE : c'est ce qui lirait pg_database (plan DEV)
     expect(sql).not.toMatch(/CREATE DATABASE/);
+    // Pas d'extension : en recréer une exige un super-utilisateur
+    expect(sql).not.toMatch(/CREATE EXTENSION/);
 
     // Les images : une vraie archive tar.gz qui contient la photo
     await writeFile(path.join(work, 'up.enc'), storage.objects.get(report.uploads.key).body);
