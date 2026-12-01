@@ -22,6 +22,11 @@ import { passwordProblem } from '../src/lib/passwordPolicy.js';
 // hexadécimaux. validateEnv refuse moins de 32 caractères en production.
 const jwtSecret = randomBytes(32).toString('hex');
 
+// BACKUP_PASSPHRASE (S5-23) : clé de chiffrement des sauvegardes.
+// 48 caractères (288 bits). Elle doit survivre à TOUT : sans elle, les
+// sauvegardes sont illisibles. Gestionnaire de mots de passe obligatoire.
+const backupPassphrase = randomBytes(36).toString('base64url');
+
 // Mot de passe du compte administrateur (seed de production) :
 // 24 caractères aléatoires (lettres, chiffres, « - » et « _ »), soit
 // environ 144 bits. Vérifié par la même politique que le site (CNIL +
@@ -40,6 +45,7 @@ Secrets NEUFS pour la production — à recopier dans Clever Cloud
 
   JWT_SECRET=${jwtSecret}
   ADMIN_PASSWORD=${adminPassword()}
+  BACKUP_PASSPHRASE=${backupPassphrase}
 
 À régénérer AUSSI, dans leur propre console (jamais ici) :
   • SMTP_PASS          → Brevo : SMTP & API → créer une nouvelle clé SMTP,
@@ -51,4 +57,7 @@ Rappels :
   • Changer JWT_SECRET déconnecte tout le monde : c'est voulu.
   • ADMIN_PASSWORD ne sert qu'au premier « seed » de production :
     retirez-le des variables de Clever Cloud juste après.
+  • BACKUP_PASSPHRASE, au contraire, ne se change pas à la légère :
+    les sauvegardes déjà faites restent chiffrées avec l'ancienne.
+    Gardez-en une copie dans votre gestionnaire de mots de passe.
 `);

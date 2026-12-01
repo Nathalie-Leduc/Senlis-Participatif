@@ -113,3 +113,28 @@ describe('databaseUrl (S5-22)', () => {
     expect(databaseUrl({})).toBeUndefined();
   });
 });
+
+describe('validateEnv — sauvegarde nocturne (S5-23)', () => {
+  const BACKUP_OK = {
+    SENLIS_BACKUP_CRON: 'true',
+    CELLAR_ADDON_HOST: 'cellar-c2.services.clever-cloud.com',
+    CELLAR_ADDON_KEY_ID: 'cle',
+    CELLAR_ADDON_KEY_SECRET: 'secret',
+    BACKUP_S3_BUCKET: 'senlis-sauvegardes',
+    BACKUP_PASSPHRASE: 'x'.repeat(48),
+  };
+
+  it('activée et complète (Cellar relié) : aucune erreur', () => {
+    expect(validateEnv({ ...VALID_PROD_ENV, ...BACKUP_OK })).toEqual([]);
+  });
+
+  it('activée sans phrase secrète ni bucket : le démarrage le signale', () => {
+    const errors = validateEnv({ ...VALID_PROD_ENV, SENLIS_BACKUP_CRON: 'true' });
+    expect(errors.join('\n')).toMatch(/BACKUP_PASSPHRASE/);
+    expect(errors.join('\n')).toMatch(/BACKUP_S3_BUCKET/);
+  });
+
+  it('non activée (application Static, développement) : rien n\'est exigé', () => {
+    expect(validateEnv(VALID_PROD_ENV)).toEqual([]);
+  });
+});
