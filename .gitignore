@@ -21,6 +21,8 @@ api/uploads/
 # base, données personnelles comprises — jamais dans Git
 *.dump
 *.dump.enc
+*.sql.gz
+*.sql.gz.enc
 *.tar.gz.enc
 senlis-*.tar.gz
 
