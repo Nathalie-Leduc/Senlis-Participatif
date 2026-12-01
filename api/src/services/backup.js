@@ -164,6 +164,13 @@ function run(command, args, options = {}) {
  * Le format texte ne la lit que si on demande --create (on ne le fait
  * pas), et --no-subscriptions évite l'autre requête qui la touche.
  *
+ * --schema=public (essai de restauration du 01/12) : la base DEV contient
+ * aussi une quarantaine d'EXTENSIONS préinstallées par Clever Cloud
+ * (autoinc, pg_trgm…) et un second schéma. Copiées, elles rendaient la
+ * restauration impossible sans super-utilisateur (« droit refusé pour
+ * créer l'extension autoinc »). L'application n'en utilise aucune :
+ * tout ce que Prisma crée (tables, types, migrations) vit dans « public ».
+ *
  * Analogie : on demandait un déménagement « avec le plan de l'immeuble »,
  * alors que le gardien refuse de montrer le plan. On déménage donc
  * seulement le contenu de l'appartement — c'est tout ce qu'il nous faut.
@@ -178,6 +185,7 @@ export async function dumpDatabase(url, destination, pgDump = 'pg_dump') {
     '--format=plain', // SQL lisible, restauré avec psql (voir plus haut)
     '--compress=6', // gzip : quelques Mo deviennent quelques centaines de ko
     '--no-subscriptions', // évite une requête sur pg_database (plan DEV)
+    '--schema=public', // nos données seulement, sans les extensions de l'hébergeur
     '--clean', // le fichier commence par effacer les tables…
     '--if-exists', // … sans erreur si elles n'existent pas (base neuve)
     '--no-owner', // l'utilisateur de la base change d'une installation à l'autre
