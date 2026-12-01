@@ -397,6 +397,57 @@ export async function uploadImageHandler(req, res, next) {
   }
 }
 
+// ── DELETE /proposals/:id/image — retirer l'image (admin) ─
+// Recette du 01/12 : on pouvait ajouter ou REMPLACER une image, mais
+// jamais la retirer — la proposition restait illustrée pour toujours.
+//
+// Analogie : décrocher un tableau du mur. On note d'abord dans
+// l'inventaire (la base) que le mur est vide, PUIS on range le tableau
+// à la cave (on efface le fichier). Dans l'ordre inverse, si la mise à
+// jour de la base échouait, la fiche pointerait vers un fichier
+// disparu : une image cassée sur le site.
+export async function removeImageHandler(req, res, next) {
+  try {
+    const { id } = req.params;
+    const existing = await prisma.proposal.findUnique({ where: { id } });
+
+    if (!existing) {
+      const error = new Error('Proposition introuvable');
+      error.status = 404;
+      error.code = 'NOT_FOUND';
+      throw error;
+    }
+
+    // Pas d'image : rien à faire, et ce n'est pas une erreur. Le
+    // résultat voulu (« plus d'image ») est déjà atteint — on répond
+    // comme si on venait de le faire (requête « idempotente » :
+    // la rejouer deux fois donne le même état qu'une seule fois).
+    if (!existing.imagePath) {
+      res.json({ proposal: existing });
+      return;
+    }
+
+    const proposal = await prisma.proposal.update({
+      where: { id },
+      data: { imagePath: null },
+    });
+
+    await deleteProposalImage(existing.imagePath);
+
+    await logAdminAction({
+      actorId: req.user.userId,
+      action: AUDIT_ACTIONS.PROPOSAL_IMAGE_REMOVED,
+      targetType: 'Proposal',
+      targetId: id,
+      details: { title: proposal.title },
+    });
+
+    res.json({ proposal });
+  } catch (err) {
+    next(err);
+  }
+}
+
 // ── DELETE /proposals/:id — supprimer (admin) ───────────
 export async function remove(req, res, next) {
   try {

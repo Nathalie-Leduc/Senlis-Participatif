@@ -59,6 +59,9 @@ router.get('/:id/stats', auth, isAdmin, validateQuery(proposalStatsQuerySchema),
 // Zod ici — Multer + le contrôleur font déjà leurs propres vérifications
 // (type MIME, présence du fichier).
 router.post('/:id/image', auth, isStaff, canEditDrafts('proposal'), uploadImage, ctrl.uploadImageHandler);
+// Retirer l'image (recette du 01/12) : mêmes gardiens que l'envoi —
+// un éditeur ne touche qu'aux brouillons. Pas de Multer : aucun fichier.
+router.delete('/:id/image', auth, isStaff, canEditDrafts('proposal'), ctrl.removeImageHandler);
 
 // ── Vote (🔐, email vérifié) ─────────────────────────────
 // Même logique d'ordre : auth (qui es-tu) → requireVerifiedEmail
