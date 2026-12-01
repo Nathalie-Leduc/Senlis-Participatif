@@ -15,6 +15,7 @@
 // sans avoir à manipuler de vraies variables globales dans les tests.
 // ══════════════════════════════════════════════════════════
 import { databaseUrl } from './databaseUrl.js';
+import { backupConfig } from '../services/backup.js';
 
 export function validateEnv(env = process.env) {
   const errors = [];
@@ -49,6 +50,13 @@ export function validateEnv(env = process.env) {
 
     if (!env.CLIENT_URL || env.CLIENT_URL.includes('localhost')) {
       errors.push('CLIENT_URL pointe encore vers localhost en production — les liens dans les emails seraient inutilisables');
+    }
+
+    // S5-23 : sauvegarde nocturne activée → sa configuration est
+    // vérifiée DÈS LE DÉMARRAGE. Sinon, une variable oubliée ne se
+    // verrait qu'à 2 h 47, dans un journal que personne ne lit.
+    if (env.SENLIS_BACKUP_CRON === 'true') {
+      errors.push(...backupConfig(env).errors);
     }
   }
 

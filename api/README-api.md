@@ -32,6 +32,7 @@ Procédure pas à pas : **document 34** du dépôt docs. L'API est une applicati
 | `CC_PRE_RUN_HOOK` | `npm run migrate:deploy --workspace api` | Migrations appliquées **avant** chaque démarrage ; en cas d'échec, l'ancienne version reste en ligne |
 | `CC_FS_BUCKET` | `/api/uploads:<hôte du FS Bucket>` | Le disque d'une application est effacé à chaque déploiement : les images des propositions vivent dans un FS Bucket |
 | `SENLIS_PURGE_CRON` | `true` | Active la purge RGPD nocturne (`clevercloud/cron.json` → `clevercloud/purge.sh`, 3 h 17 UTC) |
+| `SENLIS_BACKUP_CRON` | `true` | Active la sauvegarde nocturne (`clevercloud/backup.sh`, 2 h 47 UTC) — voir « Sauvegardes » ci-dessous ; sa configuration est vérifiée au démarrage |
 | `DATABASE_URL` | *(rien à saisir)* | La base reliée fournit `POSTGRESQL_ADDON_URI`, lue à défaut (`src/lib/databaseUrl.js`) |
 
 Node **24** partout (`engines` du `package.json` racine, CI, Clever Cloud). Secrets neufs : `npm run secrets`.
@@ -65,6 +66,7 @@ Node **24** partout (`engines` du `package.json` racine, CI, Clever Cloud). Secr
 | `npm run seed` | Injecte les données de démo (`prisma/seed.js`) |
 | `npm run seed:prod` | Données réelles de production (admin, proposition, enquête) |
 | `npm run seed:demo` | **Développement seulement** : 20 citoyen·nes fictifs aux profils variés (centre, chaque quartier, autres villes, travail) répondent aux enquêtes ouvertes et votent — options `--enquete <slug>`, `--nombre N`, `--sans-votes`, `--supprimer` (efface tout ce qui est démo) |
+| `npm run backup` | Sauvegarde chiffrée de la base et des images vers le stockage S3 (S5-23) ; `-- --list`, `-- --download <clé>`, `-- --decrypt <fichier.enc>` pour restaurer |
 | `npm run purge` | Purge RGPD : comptes inactifs (3 ans, après deux avertissements) et jetons expirés — `-- --dry-run` pour simuler ; lancée chaque nuit en production (`clevercloud/cron.json`) |
 | `npm run secrets` | Affiche des secrets neufs pour la production (`JWT_SECRET`, mot de passe admin) — rien n'est écrit sur le disque |
 | `npm run migrate:deploy` | Applique les migrations en production (lancé par Clever Cloud avant chaque démarrage) |
@@ -100,6 +102,33 @@ src/
 - Limites : 600 caractères par texte, 40 lectures par minute et par IP, garde-fou mensuel (`AZURE_SPEECH_MONTHLY_CHARS`).
 - Indisponible (pas de clé, quota, panne, délai de 8 s) : `503 TTS_UNAVAILABLE` — le client lit alors avec la voix de l'appareil. Erreur « attendue » : `err.expose = true` garde son code dans `errorHandler` (les autres 5xx restent masqués).
 - Procédure de création de la ressource et de surveillance du quota : document 33 de la documentation.
+
+## Sauvegardes (S5-23)
+
+Clever Cloud sauvegarde déjà la base chaque jour, et garde ces copies **7 jours**, dans sa propre infrastructure. `npm run backup` (chaque nuit, 2 h 47 UTC, **avant** la purge) y ajoute une copie **hors de la base**, gardée **30 jours** :
+
+1. `pg_dump --format=custom` copie la base, et `tar` archive `uploads/` (le FS Bucket ne garde ses propres copies que 72 h) ;
+2. chaque fichier est **chiffré** (AES-256-GCM, clé tirée de `BACKUP_PASSPHRASE` par scrypt, `src/lib/backupCrypto.js`) : le stockage ne voit jamais de données lisibles, et un fichier abîmé ou trafiqué est refusé au déchiffrement ;
+3. puis il est envoyé vers un **stockage S3 séparé** : Cellar (Clever Cloud), ou tout service compatible S3 ;
+4. les copies de plus de 30 jours sont effacées, **jamais les 7 plus récentes** (si les sauvegardes s'arrêtaient sans qu'on le remarque, la règle des 30 jours finirait sinon par tout effacer), et seulement après un envoi réussi.
+
+| Variable | Exemple | Rôle |
+|---|---|---|
+| `BACKUP_S3_BUCKET` | `senlis-sauvegardes` | Nom du bucket (à créer, **privé**) |
+| `BACKUP_PASSPHRASE` | *(48 caractères, `npm run secrets`)* | Clé de chiffrement — **à garder dans un gestionnaire de mots de passe** : sans elle, aucune sauvegarde n'est lisible |
+| `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | `https://cellar-c2.services.clever-cloud.com` | Inutiles si un Cellar est **relié** à l'application (lus dans `CELLAR_ADDON_HOST`, `CELLAR_ADDON_KEY_ID`, `CELLAR_ADDON_KEY_SECRET`) |
+| `BACKUP_RETENTION_DAYS` | `30` | Facultatif, de 7 à 365 |
+| `BACKUP_PG_DUMP` | `/usr/lib/postgresql/16/bin/pg_dump` | Facultatif : un autre `pg_dump`, si celui de la machine est plus ancien que le serveur |
+
+**Restaurer** (procédure complète : document 34 § 6 bis) — depuis l'ordinateur, avec les variables de sauvegarde dans `api/.env` le temps de l'opération :
+
+```bash
+npm run backup --prefix api -- --list                        # choisir une date
+npm run backup --prefix api -- --download postgres/senlis-2026-12-02T02-47-00Z.dump.enc
+pg_restore --clean --if-exists --no-owner --no-privileges --dbname "<adresse de la base>" senlis-2026-12-02T02-47-00Z.dump
+```
+
+> 🔒 **RGPD** : un compte supprimé (par la personne ou par la purge) reste au plus 30 jours dans les sauvegardes, qui ne servent qu'à restaurer après un incident. Après une restauration, relancer `npm run purge`. **Limite connue** : un compte supprimé à la demande de son titulaire entre la date de la copie et la restauration réapparaîtrait, car l'API n'en garde volontairement aucune trace (registre des traitements, document 22).
 
 ## Conventions
 

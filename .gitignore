@@ -17,6 +17,13 @@ api/prisma/*.db
 # Images uploadées (contenu généré par les admins, pas du code)
 api/uploads/
 
+# Sauvegardes téléchargées pour une restauration (S5-23) : toute la
+# base, données personnelles comprises — jamais dans Git
+*.dump
+*.dump.enc
+*.tar.gz.enc
+senlis-*.tar.gz
+
 # Client Prisma généré (régénéré par "prisma generate", jamais commité —
 # comme node_modules, ce sont des fichiers reproductibles, pas du code
 # écrit à la main)
