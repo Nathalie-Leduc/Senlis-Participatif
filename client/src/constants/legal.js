@@ -85,7 +85,7 @@ export const RECIPIENTS = [
     // voix naturelle est choisie. Groupe américain : on le dit.
     name: 'Microsoft Ireland Operations Ltd — Azure AI Speech (centre de données en France)',
     role: 'Voix naturelles de la lecture au survol, si vous l’activez et choisissez une voix « naturelle » (sous-traitant)',
-    data: 'Uniquement le texte public lu à voix haute (titres, paragraphes, boutons) — jamais les pages de compte ou d’administration, ni ce que vous tapez dans un champ, ni votre identité : la demande passe par notre serveur. Selon Microsoft, ni le texte ni l’audio produit ne sont conservés dans ses journaux. Microsoft étant un groupe américain, un accès depuis les États-Unis ne peut être exclu ; il est encadré par le cadre de protection des données UE–États-Unis. Pour l’éviter, choisissez une « voix de cet appareil » : rien ne sort alors de votre navigateur',
+    data: 'Uniquement le texte public lu à voix haute (titres, paragraphes, boutons, et pour un champ de formulaire : son nom, son indication et les choix proposés) — jamais les pages de compte ou d’administration, ni ce que vous tapez ou choisissez dans un champ (seulement « rempli » ou « un choix est fait »), ni votre identité : la demande passe par notre serveur. Selon Microsoft, ni le texte ni l’audio produit ne sont conservés dans ses journaux. Microsoft étant un groupe américain, un accès depuis les États-Unis ne peut être exclu ; il est encadré par le cadre de protection des données UE–États-Unis. Pour l’éviter, choisissez une « voix de cet appareil » : rien ne sort alors de votre navigateur',
   },
   {
     name: 'Fondation OpenStreetMap (Royaume-Uni)',
