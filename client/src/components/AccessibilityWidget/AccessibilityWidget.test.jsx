@@ -209,17 +209,20 @@ describe('AccessibilityWidget', () => {
   });
 
   // ── S5R2-07 (recette du 08/10) ───────────────────────────
-  it('ne lit pas le vide : un conteneur sans texte propre, ni un champ de saisie', async () => {
-    renderWidget(
-      <div data-testid="grille">
-        <section><p>Un texte</p></section>
-        <input aria-label="Votre email" defaultValue="nath@exemple.fr" />
-      </div>,
-    );
+  it('ne lit pas le vide : un conteneur sans texte propre', async () => {
+    renderWidget(<div data-testid="grille"><section><p>Un texte</p></section></div>);
     await enableHoverReading();
     await hover(screen.getByTestId('grille'));
-    await hover(screen.getByLabelText('Votre email'));
     expect(window.speechSynthesis.speak).not.toHaveBeenCalled();
+  });
+
+  it('un champ rempli est décrit (« rempli »), mais ce qui a été tapé n\'est JAMAIS lu (recette du 01/12)', async () => {
+    renderWidget(<input aria-label="Votre email" defaultValue="nath@exemple.fr" />);
+    await enableHoverReading();
+    await hover(screen.getByLabelText('Votre email'));
+    const spoken = window.speechSynthesis.speak.mock.calls.map(([u]) => u.text).join(' ');
+    expect(spoken).toContain('Votre email. Champ de saisie, rempli.');
+    expect(spoken).not.toContain('nath');
   });
 
   it('Pause, Reprendre, puis Arrêter (barre de lecture) — Arrêter coupe la lecture ET désactive la lecture au survol', async () => {

@@ -24,13 +24,28 @@
 //
 // Analogie : un guide de musée ne récite pas tout le mur quand on passe
 // devant ; il lit le cartel du tableau qu'on regarde.
+//
+// Champs de formulaire (recette du 01/12 : « ne lit pas les zones
+// grises », « ne lit jamais les choix de la liste ») : un champ n'est
+// plus ignoré, il est DÉCRIT — son nom, son type, son indication grisée
+// (placeholder), la liste des choix possibles d'une liste déroulante.
+// Mais ce que la personne a TAPÉ ou CHOISI n'est jamais lu : seulement
+// « rempli » ou « un choix est fait ». C'est la règle de S5R2-07, gardée :
+// une saisie (mot de passe, email, situation) ne part pas chez le
+// prestataire de voix.
+// Analogie : le guide vous dit « ici, un formulaire à remplir : votre
+// nom », jamais « vous avez écrit Dupont ».
 // ══════════════════════════════════════════════════════════
 
-// Jamais lus : les champs de saisie (ce que la personne tape est à elle),
-// ce qui est marqué « ne pas lire » (data-no-read : le pseudo de l'en-tête…)
-// et ce qui est caché aux technologies d'assistance (aria-hidden : décor).
-const SKIP = 'input, textarea, select, option, [contenteditable=""], [contenteditable="true"], '
+// Jamais lus : les zones d'édition libre, ce qui est marqué « ne pas
+// lire » (data-no-read : le pseudo de l'en-tête…) et ce qui est caché
+// aux technologies d'assistance (aria-hidden : décor). Les champs de
+// formulaire, eux, sont DÉCRITS (describeControl), sans leur contenu.
+const SKIP = '[contenteditable=""], [contenteditable="true"], '
   + '[data-no-read], [aria-hidden="true"], [hidden], script, style, noscript';
+
+// Les champs de formulaire, décrits sans jamais lire leur contenu
+const CONTROLS = 'input, textarea, select';
 
 // Les unités lues en entier, où qu'on les survole
 const UNITS = 'a, button, label, summary, legend, caption, figcaption, th, td, li, dt, dd, '
@@ -59,6 +74,9 @@ export function cleanTextForSpeech(text) {
     .replace(/\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|️|‍|⃣/gu, '')
     .replace(/[←-⇿]/gu, '') // flèches → ← ↗
     .replace(/\s+/g, ' ')
+    // Pas d'espace avant un point ou une virgule (« Votre situation . » —
+    // les blocs sont séparés par des espaces, voir speakableText)
+    .replace(/ ([.,])/g, '$1')
     .trim();
 }
 
@@ -75,6 +93,42 @@ export function fitForSpeech(text, max = 600) {
   return `${slice.slice(0, wordEnd > 0 ? wordEnd : slice.length)}…`;
 }
 
+/**
+ * Ce qu'on dit d'un champ de formulaire : son type, son indication
+ * grisée, les choix possibles — JAMAIS ce qui a été tapé ou choisi.
+ * Le nom du champ vient de son étiquette (voir readableTarget).
+ */
+export function describeControl(control) {
+  const type = (control.getAttribute('type') || 'text').toLowerCase();
+  if (type === 'hidden') return '';
+
+  if (control.tagName === 'SELECT') {
+    // L'option vide ou désactivée est l'invite (« Choisissez votre
+    // situation ») ; les autres sont les choix possibles, publics
+    const options = [...control.options];
+    const prompt = options.find((o) => o.value === '' || o.disabled);
+    const choices = options.filter((o) => o !== prompt).map((o) => cleanTextForSpeech(o.text));
+    const state = control.value !== '' ? 'Un choix est fait.' : `${cleanTextForSpeech(prompt?.text) || 'Aucun choix'}.`;
+    return `Liste de ${choices.length} choix : ${choices.join(', ')}. ${state}`;
+  }
+  if (type === 'checkbox') return control.checked ? 'Case cochée.' : 'Case non cochée.';
+  if (type === 'radio') return control.checked ? 'Option choisie.' : 'Option non choisie.';
+  if (['submit', 'button', 'reset'].includes(type)) return cleanTextForSpeech(control.value);
+
+  // Champ de saisie : vide (avec son indication grisée) ou rempli
+  const kind = type === 'password' ? 'Champ de mot de passe' : 'Champ de saisie';
+  if (control.value !== '') return `${kind}, rempli.`;
+  const hint = cleanTextForSpeech(control.getAttribute('placeholder'));
+  return hint ? `${kind}, vide. Indication : ${hint}.` : `${kind}, vide.`;
+}
+
+/** Le nom d'un champ : son étiquette (<label for>, aria-label…) */
+function controlName(control) {
+  const label = control.labels?.[0];
+  if (label) return speakableText(label, { describeControls: false });
+  return cleanTextForSpeech(control.getAttribute('aria-label') || control.getAttribute('title'));
+}
+
 /** L'élément a-t-il un morceau de texte à lui (pas seulement dans ses enfants) ? */
 const hasOwnText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
 
@@ -84,7 +138,7 @@ const hasOwnText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.
  * « TitreDescription »), les images remplacées par leur texte
  * alternatif, le contenu exclu (champs, aria-hidden…) ignoré.
  */
-export function speakableText(element) {
+export function speakableText(element, { describeControls = true } = {}) {
   const parts = [];
   const walk = (node) => {
     if (node.nodeType === 3) {
@@ -92,6 +146,19 @@ export function speakableText(element) {
       return;
     }
     if (node.nodeType !== 1 || node.matches(SKIP)) return;
+    // Un champ dans le bloc (étiquette qui englobe son champ) : sa
+    // description, à sa place — « Votre situation. Liste de 3 choix… »
+    if (node.matches(CONTROLS)) {
+      const description = describeControls ? describeControl(node) : '';
+      if (description) {
+        // Une pause (un point) entre le nom du champ et sa description
+        const before = parts.join('').trim();
+        if (before && !/[.:!?]$/.test(before)) parts.push('.');
+        parts.push(` ${description} `);
+      }
+      return;
+    }
+    if (node.tagName === 'OPTION') return;
     if (node.tagName === 'IMG') {
       parts.push(` ${node.getAttribute('alt') ?? ''} `);
       return;
@@ -113,6 +180,27 @@ export function speakableText(element) {
  */
 export function readableTarget(target) {
   if (!target || target.nodeType !== 1 || target.closest(SKIP)) return null;
+
+  // Un choix d'une liste ouverte (quand le navigateur signale son
+  // survol) : son texte, public
+  if (target.tagName === 'OPTION') {
+    const text = cleanTextForSpeech(target.text);
+    return text ? { element: target, text } : null;
+  }
+
+  // Le champ lui-même : l'étiquette qui l'englobe, lue avec la
+  // description du champ ; sinon, son nom puis sa description
+  if (target.matches(CONTROLS)) {
+    const wrapping = target.closest('label');
+    if (wrapping) {
+      const text = speakableText(wrapping);
+      return text ? { element: wrapping, text } : null;
+    }
+    const description = describeControl(target);
+    if (!description) return null;
+    const name = controlName(target);
+    return { element: target, text: name ? `${name}. ${description}` : description };
+  }
 
   if (target.tagName === 'IMG') {
     const alt = cleanTextForSpeech(target.getAttribute('alt'));
