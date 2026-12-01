@@ -105,9 +105,9 @@ src/
 
 ## Sauvegardes (S5-23)
 
-Clever Cloud sauvegarde déjà la base chaque jour, et garde ces copies **7 jours**, dans sa propre infrastructure. `npm run backup` (chaque nuit, 2 h 47 UTC, **avant** la purge) y ajoute une copie **hors de la base**, gardée **30 jours** :
+Sur un plan PostgreSQL **dédié**, Clever Cloud sauvegarde déjà la base chaque jour et garde ces copies 7 jours ; sur le plan **DEV** (gratuit, celui de la production au 01/12/2026), **il n'en fait aucune**. `npm run backup` (chaque nuit, 2 h 47 UTC, **avant** la purge) y ajoute une copie **hors de la base**, gardée **30 jours** :
 
-1. `pg_dump --format=custom` copie la base, et `tar` archive `uploads/` (le FS Bucket ne garde ses propres copies que 72 h) ;
+1. `pg_dump --format=plain --compress=6 --clean --if-exists --no-subscriptions` copie la base en SQL compressé (le format « custom » lit la table système `pg_database`, interdite sur le plan DEV), et `tar` archive `uploads/` (le FS Bucket ne garde ses propres copies que 72 h) ;
 2. chaque fichier est **chiffré** (AES-256-GCM, clé tirée de `BACKUP_PASSPHRASE` par scrypt, `src/lib/backupCrypto.js`) : le stockage ne voit jamais de données lisibles, et un fichier abîmé ou trafiqué est refusé au déchiffrement ;
 3. puis il est envoyé vers un **stockage S3 séparé** : Cellar (Clever Cloud), ou tout service compatible S3 ;
 4. les copies de plus de 30 jours sont effacées, **jamais les 7 plus récentes** (si les sauvegardes s'arrêtaient sans qu'on le remarque, la règle des 30 jours finirait sinon par tout effacer), et seulement après un envoi réussi.
@@ -124,8 +124,8 @@ Clever Cloud sauvegarde déjà la base chaque jour, et garde ces copies **7 jour
 
 ```bash
 npm run backup --prefix api -- --list                        # choisir une date
-npm run backup --prefix api -- --download postgres/senlis-2026-12-02T02-47-00Z.dump.enc
-pg_restore --clean --if-exists --no-owner --no-privileges --dbname "<adresse de la base>" senlis-2026-12-02T02-47-00Z.dump
+npm run backup --prefix api -- --download postgres/senlis-2026-12-02T02-47-00Z.sql.gz.enc
+gunzip -c api/senlis-2026-12-02T02-47-00Z.sql.gz | psql -v ON_ERROR_STOP=1 "<adresse de la base>"
 ```
 
 > 🔒 **RGPD** : un compte supprimé (par la personne ou par la purge) reste au plus 30 jours dans les sauvegardes, qui ne servent qu'à restaurer après un incident. Après une restauration, relancer `npm run purge`. **Limite connue** : un compte supprimé à la demande de son titulaire entre la date de la copie et la restauration réapparaîtrait, car l'API n'en garde volontairement aucune trace (registre des traitements, document 22).

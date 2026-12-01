@@ -54,7 +54,7 @@ try {
       }
     } else {
       const key = option('--download');
-      if (!key) throw new Error('Indiquez la clé : npm run backup -- --download postgres/senlis-….dump.enc');
+      if (!key) throw new Error('Indiquez la clé : npm run backup -- --download postgres/senlis-….sql.gz.enc');
       const encrypted = path.basename(key);
       await writeFile(encrypted, await storage.get(key));
       const out = plainName(key);
