@@ -3,7 +3,7 @@
 //
 // Le stockage S3 est remplacé par un faux, en mémoire. Tout le reste
 // est VRAI : pg_dump sur la base de test, tar, chiffrement — puis on
-// déchiffre et on demande à pg_restore de relire le fichier. Une
+// déchiffre et on relit le fichier SQL obtenu. Une
 // sauvegarde qu'on n'a jamais réussi à relire n'est pas une sauvegarde.
 // ══════════════════════════════════════════════════════════
 
@@ -12,6 +12,7 @@ import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { gunzipSync } from 'node:zlib';
 import path from 'node:path';
 import { encryptFile, decryptFile } from '../src/lib/backupCrypto.js';
 import {
@@ -22,7 +23,7 @@ import { seedProposal } from './helpers.js';
 const PASSPHRASE = 'une-phrase-secrete-de-test-assez-longue-pour-passer';
 const DAY = 24 * 60 * 60 * 1000;
 
-// pg_dump et pg_restore sont fournis par PostgreSQL (développement,
+// pg_dump est fourni par PostgreSQL (développement,
 // CI GitHub, Clever Cloud). Absents : les tests de bout en bout sont
 // sautés plutôt que de faire échouer toute la suite.
 function hasTool(tool) {
@@ -33,7 +34,7 @@ function hasTool(tool) {
     return false;
   }
 }
-const HAS_PG_TOOLS = hasTool('pg_dump') && hasTool('pg_restore');
+const HAS_PG_TOOLS = hasTool('pg_dump');
 
 let work;
 beforeAll(async () => { work = await mkdtemp(path.join(tmpdir(), 'senlis-test-backup-')); });
@@ -158,7 +159,7 @@ describe('backupConfig', () => {
 describe('Noms des fichiers et rétention', () => {
   it('nom daté en UTC, triable, sans « : »', () => {
     const date = new Date('2026-12-02T02:47:05Z');
-    expect(backupKey('database', date)).toBe('postgres/senlis-2026-12-02T02-47-05Z.dump.enc');
+    expect(backupKey('database', date)).toBe('postgres/senlis-2026-12-02T02-47-05Z.sql.gz.enc');
     expect(backupKey('uploads', date)).toBe('uploads/senlis-2026-12-02T02-47-05Z.tar.gz.enc');
   });
 
@@ -201,7 +202,7 @@ describe('Noms des fichiers et rétention', () => {
 
 // ── De bout en bout ───────────────────────────────────────
 describe.skipIf(!HAS_PG_TOOLS)('runBackup — de bout en bout (vrai pg_dump)', () => {
-  it('base et images envoyées chiffrées, relisibles par pg_restore, anciennes copies effacées', async () => {
+  it('base et images envoyées chiffrées, relisibles, anciennes copies effacées', async () => {
     // Une donnée reconnaissable dans la base…
     await seedProposal({ title: 'Proposition témoin de la sauvegarde' });
     // … et une image dans un dossier uploads/ de test
@@ -221,7 +222,7 @@ describe.skipIf(!HAS_PG_TOOLS)('runBackup — de bout en bout (vrai pg_dump)', (
 
     const report = await runBackup({ env: ENV, storage, now, uploadsDir, log: (l) => lines.push(l) });
 
-    expect(report.database.key).toBe('postgres/senlis-2026-12-02T02-47-00Z.dump.enc');
+    expect(report.database.key).toBe('postgres/senlis-2026-12-02T02-47-00Z.sql.gz.enc');
     expect(report.uploads.key).toBe('uploads/senlis-2026-12-02T02-47-00Z.tar.gz.enc');
     expect(report.deleted).toEqual(['postgres/senlis-tres-vieille']);
     expect(lines.some((l) => l.startsWith('Base : postgres/'))).toBe(true);
@@ -231,11 +232,19 @@ describe.skipIf(!HAS_PG_TOOLS)('runBackup — de bout en bout (vrai pg_dump)', (
     expect(dbBody.subarray(0, 9).toString()).toBe('SENLISBK1');
     expect(dbBody.includes(Buffer.from('Proposition témoin'))).toBe(false);
 
-    // Déchiffrer, puis demander à pg_restore de lire le contenu
+    // Déchiffrer, décompresser, et lire le SQL : il recrée les tables
+    // (en commençant par les effacer) et contient les données
     await writeFile(path.join(work, 'db.enc'), dbBody);
-    await decryptFile(path.join(work, 'db.enc'), path.join(work, 'db.dump'), PASSPHRASE);
-    const toc = execFileSync('pg_restore', ['--list', path.join(work, 'db.dump')], { encoding: 'utf8' });
-    expect(toc).toMatch(/TABLE DATA public "Proposal"|TABLE DATA public Proposal/);
+    await decryptFile(path.join(work, 'db.enc'), path.join(work, 'db.sql.gz'), PASSPHRASE);
+    const sql = gunzipSync(await readFile(path.join(work, 'db.sql.gz'))).toString('utf8');
+    expect(sql).toContain('DROP TABLE IF EXISTS public."Proposal"');
+    expect(sql).toContain('CREATE TABLE public."Proposal"');
+    expect(sql).toMatch(/COPY public\."Proposal" .* FROM stdin;/);
+    expect(sql).toContain('Proposition témoin de la sauvegarde');
+    // Ni propriétaire ni droits : restaurable avec n'importe quel compte
+    expect(sql).not.toMatch(/OWNER TO/);
+    // Pas de CREATE DATABASE : c'est ce qui lirait pg_database (plan DEV)
+    expect(sql).not.toMatch(/CREATE DATABASE/);
 
     // Les images : une vraie archive tar.gz qui contient la photo
     await writeFile(path.join(work, 'up.enc'), storage.objects.get(report.uploads.key).body);

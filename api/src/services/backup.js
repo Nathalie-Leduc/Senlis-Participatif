@@ -2,8 +2,8 @@
 // Sauvegarde quotidienne — S5-23
 //
 // Chaque nuit (clevercloud/backup.sh, 2 h 47 UTC, AVANT la purge) :
-//   1. pg_dump copie la base dans un fichier (format « custom »,
-//      compressé, restaurable table par table avec pg_restore) ;
+//   1. pg_dump copie la base dans un fichier SQL compressé (.sql.gz),
+//      qui se restaure avec psql ;
 //   2. tar regroupe les images des propositions (le FS Bucket de
 //      Clever Cloud ne garde ses propres copies que 72 h) ;
 //   3. chaque fichier est CHIFFRÉ (lib/backupCrypto.js) ;
@@ -40,7 +40,7 @@ export const MIN_PASSPHRASE_LENGTH = 32;
 
 // Les deux familles de sauvegardes, chacune dans son « dossier »
 export const KINDS = {
-  database: { prefix: 'postgres/', extension: 'dump' },
+  database: { prefix: 'postgres/', extension: 'sql.gz' },
   uploads: { prefix: 'uploads/', extension: 'tar.gz' },
 };
 
@@ -96,7 +96,7 @@ function cellarEndpoint(host) {
 
 /**
  * Nom du fichier dans le stockage, daté en UTC et triable :
- *   postgres/senlis-2026-12-02T02-47-00Z.dump.enc
+ *   postgres/senlis-2026-12-02T02-47-00Z.sql.gz.enc
  * (pas de « : » dans l'heure : certains outils les refusent dans un nom)
  */
 export function backupKey(kind, date) {
@@ -155,6 +155,18 @@ function run(command, args, options = {}) {
  *   commande (visible par `ps` sur la machine) ;
  * - Prisma accepte des options que pg_dump refuse (« ?schema=public ») :
  *   on ne garde que sslmode.
+ *
+ * Format SQL texte, et non « custom » (recette du 01/12) : la base de
+ * production est sur le plan DEV de Clever Cloud, où la table système
+ * pg_database est interdite en lecture. Le format « custom » la lit
+ * TOUJOURS (pour décrire la base elle-même) et échouait :
+ *   « permission denied for table pg_database ».
+ * Le format texte ne la lit que si on demande --create (on ne le fait
+ * pas), et --no-subscriptions évite l'autre requête qui la touche.
+ *
+ * Analogie : on demandait un déménagement « avec le plan de l'immeuble »,
+ * alors que le gardien refuse de montrer le plan. On déménage donc
+ * seulement le contenu de l'appartement — c'est tout ce qu'il nous faut.
  */
 export async function dumpDatabase(url, destination, pgDump = 'pg_dump') {
   const u = new URL(url);
@@ -163,7 +175,11 @@ export async function dumpDatabase(url, destination, pgDump = 'pg_dump') {
   if (sslmode) env.PGSSLMODE = sslmode;
 
   await run(pgDump, [
-    '--format=custom', // compressé, restaurable avec pg_restore
+    '--format=plain', // SQL lisible, restauré avec psql (voir plus haut)
+    '--compress=6', // gzip : quelques Mo deviennent quelques centaines de ko
+    '--no-subscriptions', // évite une requête sur pg_database (plan DEV)
+    '--clean', // le fichier commence par effacer les tables…
+    '--if-exists', // … sans erreur si elles n'existent pas (base neuve)
     '--no-owner', // l'utilisateur de la base change d'une installation à l'autre
     '--no-privileges',
     `--host=${u.hostname}`,
@@ -261,7 +277,7 @@ export async function runBackup({
 
   try {
     // 1-4. La base
-    const dump = path.join(work, 'base.dump');
+    const dump = path.join(work, 'base.sql.gz');
     await dumpDatabase(config.databaseUrl, dump, config.pgDump);
     report.database = await encryptAndSend(store, 'database', dump, config.passphrase, now);
     log(`Base : ${report.database.key} (${formatSize(report.database.size)})`);
