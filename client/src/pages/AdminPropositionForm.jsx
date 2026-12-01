@@ -96,6 +96,11 @@ export default function AdminPropositionForm() {
   // la proposition était déjà enregistré.
   const [imageError, setImageError] = useState(null);
   const imageInputRef = useRef(null);
+  // Recette du 01/12 : l'admin a demandé à RETIRER l'image en ligne.
+  // Rien n'est effacé tout de suite — comme le reste du formulaire,
+  // ça ne part qu'au clic sur « Enregistrer » (et « Garder l'image »
+  // permet de changer d'avis d'ici là).
+  const [removeImage, setRemoveImage] = useState(false);
   const onlineImageRef = useRef(null); // l'image déjà en ligne, à réafficher si le nouveau fichier est refusé
 
   // ── En mode édition, charger la proposition existante ────
@@ -219,7 +224,9 @@ export default function AdminPropositionForm() {
   function rejectImage(message) {
     if (imagePreview && imagePreview.startsWith('blob:')) URL.revokeObjectURL(imagePreview);
     setImageFile(null);
-    setImagePreview(onlineImageRef.current);
+    // Si l'admin avait demandé à retirer l'image en ligne, on ne la
+    // fait pas réapparaître pour autant.
+    setImagePreview(removeImage ? null : onlineImageRef.current);
     setImageError(message);
     if (imageInputRef.current) imageInputRef.current.value = '';
   }
@@ -231,6 +238,26 @@ export default function AdminPropositionForm() {
     if (imagePreview?.startsWith('blob:')) {
       rejectImage('Ce fichier n\'est pas une image lisible (JPEG, PNG ou WebP attendu). Choisissez-en un autre.');
     }
+  };
+
+  // ── Retirer l'image (recette du 01/12) ───────────────────
+  // Deux cas, comme quand on décroche un tableau :
+  //  - c'est un fichier juste choisi (pas encore envoyé) → on l'oublie ;
+  //  - c'est l'image déjà en ligne → on la marque « à retirer », et
+  //    DELETE /proposals/:id/image partira à l'enregistrement.
+  const handleRemoveImage = () => {
+    if (imagePreview?.startsWith('blob:')) URL.revokeObjectURL(imagePreview);
+    setImageFile(null);
+    setImagePreview(null);
+    setImageError(null);
+    if (imageInputRef.current) imageInputRef.current.value = '';
+    if (onlineImageRef.current) setRemoveImage(true);
+  };
+
+  // Changement d'avis avant d'enregistrer : l'image en ligne revient.
+  const handleKeepImage = () => {
+    setRemoveImage(false);
+    setImagePreview(onlineImageRef.current);
   };
 
   const handleSubmit = async (e) => {
@@ -309,7 +336,11 @@ export default function AdminPropositionForm() {
       // état récupérable (l'admin peut réessayer juste l'image en
       // rouvrant le formulaire d'édition).
       if (imageFile) {
+        // Un nouveau fichier REMPLACE l'ancien (l'API efface l'ancien
+        // fichier elle-même) : pas besoin de le retirer avant.
         await api.uploadProposalImage(saved.id, imageFile);
+      } else if (removeImage) {
+        await api.delete(`/proposals/${saved.id}/image`);
       }
 
       draft.clear(); // S5R2-13 : enregistrée pour de bon, le brouillon ne sert plus
@@ -552,6 +583,22 @@ export default function AdminPropositionForm() {
             </p>
           )}
         </Field>
+        {/* Les boutons restent HORS du <label> de Field : un bouton dans
+            un label en devient la cible — cliquer sur le mot « Image »
+            retirerait l'image sans le vouloir. */}
+        {imagePreview && (
+          <button type="button" onClick={handleRemoveImage} style={smallButtonStyle}>
+            Retirer l'image
+          </button>
+        )}
+        {removeImage && !imageFile && (
+          <p role="status" style={{ fontSize: 14, color: '#26333A', margin: 0 }}>
+            L'image sera retirée à l'enregistrement.{' '}
+            <button type="button" onClick={handleKeepImage} style={smallButtonStyle}>
+              Garder l'image
+            </button>
+          </p>
+        )}
 
         <Field label="Date de clôture des votes (optionnel)">
           <input
@@ -586,6 +633,21 @@ function Field({ label, hint, children }) {
     </div>
   );
 }
+
+// Bouton secondaire discret (retirer / garder l'image)
+const smallButtonStyle = {
+  alignSelf: 'flex-start',
+  padding: '8px 14px',
+  borderRadius: 10,
+  border: '2px solid #e3dcce',
+  background: '#fff',
+  color: '#26333A',
+  fontSize: 14,
+  fontWeight: 600,
+  fontFamily: 'inherit',
+  cursor: 'pointer',
+  minHeight: 44, // cible tactile WCAG 2.5.5
+};
 
 const inputStyle = {
   padding: '12px 14px',
