@@ -16,6 +16,7 @@
 // ══════════════════════════════════════════════════════════
 import { databaseUrl } from './databaseUrl.js';
 import { backupConfig } from '../services/backup.js';
+import { parsePoolMax } from './poolOptions.js';
 
 export function validateEnv(env = process.env) {
   const errors = [];
@@ -24,6 +25,11 @@ export function validateEnv(env = process.env) {
   // S5-22 : chez Clever Cloud, la base reliée fournit POSTGRESQL_ADDON_URI
   if (!databaseUrl(env)) {
     errors.push('DATABASE_URL manquant (ou POSTGRESQL_ADDON_URI chez Clever Cloud)');
+  }
+
+  // Recette du 02/12 : taille de la réserve de connexions (plan DEV)
+  if (parsePoolMax(env.DATABASE_POOL_MAX) === null) {
+    errors.push('DATABASE_POOL_MAX doit être un nombre entier de 1 à 100 (2 sur le plan DEV de Clever Cloud)');
   }
 
   if (!env.JWT_SECRET || env.JWT_SECRET === 'REMPLACER_PAR_64_CARACTERES_ALEATOIRES') {
