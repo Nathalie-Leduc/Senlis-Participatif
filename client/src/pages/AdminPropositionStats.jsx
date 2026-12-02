@@ -52,7 +52,7 @@ export default function AdminPropositionStats() {
   const dimension = PROFILE_DIMENSIONS.find((d) => d.value === stats.segmentedBy?.dimension);
 
   return (
-    <div className="wrap" style={{ padding: '32px 20px 60px', maxWidth: 900 }}>
+    <div className="wrap print-report print-report--cards" style={{ padding: '32px 20px 60px', maxWidth: 900 }}>
 
       <div className="no-print">
         <Link to="/admin/propositions" style={{ color: '#6B6257', fontSize: 14 }}>← Retour aux propositions</Link>
@@ -130,13 +130,8 @@ export default function AdminPropositionStats() {
         )}
       </div>
 
-      <style>{`
-        @media print {
-          .no-print { display: none !important; }
-          nav, header, footer { display: none !important; }
-          .card-joyful { box-shadow: none !important; border: 1px solid #ccc; break-inside: avoid; }
-        }
-      `}</style>
+      {/* Styles d'impression : styles/_admin-pages.scss (S5-24 : plus de balise
+          style en ligne, interdite par la CSP du site) */}
     </div>
   );
 }

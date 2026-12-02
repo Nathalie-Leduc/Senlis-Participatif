@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { databaseUrl } from '../src/lib/databaseUrl.js';
-import { validateEnv, assertValidEnv } from '../src/lib/validateEnv.js';
+import { validateEnv, assertValidEnv, envWarnings } from '../src/lib/validateEnv.js';
 
 const VALID_DEV_ENV = {
   NODE_ENV: 'development',
@@ -136,5 +136,30 @@ describe('validateEnv — sauvegarde nocturne (S5-23)', () => {
 
   it('non activée (application Static, développement) : rien n\'est exigé', () => {
     expect(validateEnv(VALID_PROD_ENV)).toEqual([]);
+  });
+});
+
+describe('envWarnings — ce qui démarre mais mérite d\'être lu (S5-24)', () => {
+  it('variable mal orthographiée (incident du 02/12) : signalée avec les noms attendus', () => {
+    const [warning] = envWarnings({ ...VALID_PROD_ENV, SENLIS_BACKUP_CRO: 'true' });
+    expect(warning).toMatch(/Variable inconnue « SENLIS_BACKUP_CRO »/);
+    expect(warning).toContain('SENLIS_BACKUP_CRON');
+  });
+
+  it('Cellar relié mais sauvegarde nocturne non activée : signalé en production', () => {
+    const warnings = envWarnings({ ...VALID_PROD_ENV, CELLAR_ADDON_HOST: 'cellar-c2.services.clever-cloud.com' });
+    expect(warnings.join('\n')).toMatch(/SENLIS_BACKUP_CRON="true" manque/);
+  });
+
+  it('configuration normale (ou site Static sans Cellar) : aucun avertissement', () => {
+    expect(envWarnings(VALID_PROD_ENV)).toEqual([]);
+    expect(envWarnings({ ...VALID_PROD_ENV, SENLIS_PURGE_CRON: 'true', SENLIS_BACKUP_CRON: 'true', CELLAR_ADDON_HOST: 'h', BACKUP_S3_BUCKET: 'b', BACKUP_PASSPHRASE: 'x'.repeat(48) })).toEqual([]);
+  });
+
+  it('assertValidEnv démarre quand même, et écrit l\'avertissement dans les journaux', () => {
+    const lines = [];
+    expect(() => assertValidEnv({ ...VALID_PROD_ENV, SENLIS_BACKUP_CRO: 'true' }, (l) => lines.push(l))).not.toThrow();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^⚠️ {2}Variable inconnue/);
   });
 });

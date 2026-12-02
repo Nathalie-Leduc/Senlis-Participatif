@@ -22,5 +22,8 @@ describe('Feuilles de style', () => {
     expect(css).toContain('html.a11y-line-height');
     // S5R-12 : champs et boutons héritent de la police du site
     expect(css).toMatch(/button, input, select, textarea\s*\{\s*font: inherit;/);
+    // S5-24 : ex-balises style en ligne des pages d'administration
+    expect(css).toContain('.admin-parkings__map');
+    expect(css).toMatch(/body:has\(\.print-report\)/);
   });
 });

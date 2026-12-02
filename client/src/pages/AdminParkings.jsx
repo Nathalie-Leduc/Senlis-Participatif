@@ -286,14 +286,8 @@ export default function AdminParkings() {
         </div>
       </div>
 
-      <style>{`
-        .admin-parkings { display: grid; gap: 20px; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
-        .admin-parkings__map { position: sticky; top: 90px; }
-        @media (max-width: 900px) {
-          .admin-parkings { grid-template-columns: 1fr; }
-          .admin-parkings__map { position: static; }
-        }
-      `}</style>
+      {/* Mise en page : styles/_admin-pages.scss (S5-24 : plus de balise
+          style en ligne, interdite par la CSP du site) */}
     </div>
   );
 }

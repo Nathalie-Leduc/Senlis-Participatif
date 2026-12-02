@@ -69,9 +69,55 @@ export function validateEnv(env = process.env) {
  * éviter à qui déploie de corriger un problème à la fois en relançant
  * dix fois de suite.
  */
-export function assertValidEnv(env = process.env) {
+// ── Avertissements (S5-24) ───────────────────────────────
+// Ce qui n'empêche pas de démarrer, mais mérite d'être lu dans les
+// journaux. Né d'un vrai incident (02/12/2026) : la variable avait été
+// saisie « SENLIS_BACKUP_CRO », sans le N final. Le garde-fou de
+// clevercloud/backup.sh a donc cru que la sauvegarde était désactivée
+// VOLONTAIREMENT, et s'est tu toute une nuit.
+//
+// Analogie : le correcteur d'orthographe ne bloque pas l'envoi de la
+// lettre, mais souligne en rouge le mot qu'il ne connaît pas.
+
+// Toutes les variables de ces deux familles que le code lit vraiment
+export const KNOWN_PREFIXED_VARS = [
+  'SENLIS_PURGE_CRON',
+  'SENLIS_BACKUP_CRON',
+  'BACKUP_S3_ENDPOINT',
+  'BACKUP_S3_REGION',
+  'BACKUP_S3_BUCKET',
+  'BACKUP_S3_ACCESS_KEY_ID',
+  'BACKUP_S3_SECRET_ACCESS_KEY',
+  'BACKUP_PASSPHRASE',
+  'BACKUP_RETENTION_DAYS',
+  'BACKUP_PG_DUMP',
+];
+
+export function envWarnings(env = process.env) {
+  const warnings = [];
+
+  // 1. Une variable de nos familles que le code ne connaît pas :
+  //    presque toujours une faute de frappe
+  for (const name of Object.keys(env)) {
+    if (/^(SENLIS_|BACKUP_)/.test(name) && !KNOWN_PREFIXED_VARS.includes(name)) {
+      warnings.push(`Variable inconnue « ${name} » : faute de frappe ? (attendues : ${KNOWN_PREFIXED_VARS.filter((v) => v.startsWith(name.split('_')[0])).join(', ')})`);
+    }
+  }
+
+  // 2. Un Cellar est relié (il ne sert qu'aux sauvegardes), mais la
+  //    sauvegarde nocturne n'est pas activée
+  if (env.NODE_ENV === 'production' && env.CELLAR_ADDON_HOST && env.SENLIS_BACKUP_CRON !== 'true') {
+    warnings.push('Un Cellar est relié, mais la sauvegarde nocturne est désactivée : SENLIS_BACKUP_CRON="true" manque (document 34 § 6 bis.2)');
+  }
+
+  return warnings;
+}
+
+export function assertValidEnv(env = process.env, warn = console.warn) {
   const errors = validateEnv(env);
   if (errors.length > 0) {
     throw new Error(`Configuration invalide :\n- ${errors.join('\n- ')}`);
   }
+  // Démarrage autorisé, mais on signale ce qui semble anormal
+  for (const warning of envWarnings(env)) warn(`⚠️  ${warning}`);
 }

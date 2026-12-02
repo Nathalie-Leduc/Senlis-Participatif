@@ -18,7 +18,8 @@
 # → on oriente toujours vers le même guichet, index.html, qui sait
 # ensuite où aller.
 #
-# Les en-têtes de sécurité (CSP, HSTS…) seront ajoutés en S5-24.
+# 4. (S5-24) les en-têtes de sécurité : HTTPS obligatoire (HSTS), liste
+#    des seules sources autorisées (CSP), etc. — voir plus bas.
 # ══════════════════════════════════════════════════════════
 {
 	# Pas d'interface d'administration de Caddy en production
@@ -33,6 +34,68 @@
 	# (CLIENT_URL), sans le www.
 	@www host www.senlis-participatif.fr
 	redir @www https://senlis-participatif.fr{uri} permanent
+
+	# ── HTTPS partout (S5-24) ────────────────────────────────────
+	# Clever Cloud déchiffre le HTTPS devant Caddy et indique dans
+	# X-Forwarded-Proto comment le visiteur est arrivé. Arrivé en HTTP
+	# simple → renvoyé vers HTTPS. Doublon volontaire de la case
+	# « Force HTTPS » de la console (document 34) : si elle était
+	# décochée un jour, le site resterait protégé.
+	# En local, l'en-tête est absent : pas de redirection.
+	@insecure header X-Forwarded-Proto http
+	redir @insecure https://{host}{uri} permanent
+
+	# ── En-têtes de sécurité (S5-24) ─────────────────────────────
+	# Helmet les pose sur l'API ; le site, servi par Caddy, a les siens.
+	#
+	# Analogie : le règlement intérieur affiché à l'entrée. Le
+	# navigateur le lit à chaque page et refuse tout ce qui n'y figure
+	# pas — même si un pirate réussissait à glisser du code dans une
+	# page, il ne s'exécuterait pas.
+	header {
+		# HSTS : « pendant un an, ne viens chez moi QU'EN HTTPS, ainsi
+		# que sur mes sous-domaines (api., www.) ». Même un lien en
+		# http:// tapé à la main est converti par le navigateur, avant
+		# tout envoi. Pas de « preload » : l'inscription dans les
+		# navigateurs est quasi irréversible, à décider plus tard.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+		# CSP : les SEULES sources autorisées, une par usage.
+		# - script-src 'self' : uniquement nos fichiers JS. Aucun script
+		#   en ligne, aucun eval, aucun site tiers.
+		# - style-src 'self' + style-src-attr 'unsafe-inline' : nos
+		#   feuilles de style, et les attributs style="…" (les marqueurs
+		#   de la carte Leaflet sont dessinés ainsi). Un attribut de style
+		#   ne peut pas exécuter de code ; les balises <style> en ligne,
+		#   elles, restent interdites.
+		# - img-src : nos images, les images des propositions (API), les
+		#   tuiles OpenStreetMap, data: (icônes de Leaflet) et blob:
+		#   (aperçu d'une image avant envoi, calque d'un plan).
+		# - connect-src : l'API, et geo.api.gouv.fr (suggestions de
+		#   ville dans les enquêtes).
+		# - media-src blob: : la voix naturelle (MP3 reçu de l'API /tts).
+		# - frame-ancestors 'none' : le site ne s'affiche dans aucun
+		#   cadre d'un autre site (« clickjacking »).
+		# L'adresse de l'API vient de SENLIS_API_ORIGIN (essai en local),
+		# sinon celle de la production.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org {$SENLIS_API_ORIGIN:https://api.senlis-participatif.fr}; font-src 'self'; connect-src 'self' {$SENLIS_API_ORIGIN:https://api.senlis-participatif.fr} https://geo.api.gouv.fr; media-src 'self' blob:; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+
+		# Le navigateur ne « devine » pas le type d'un fichier : un
+		# fichier texte n'est jamais exécuté comme du JavaScript
+		X-Content-Type-Options "nosniff"
+		# Vers un autre site, on n'envoie que « senlis-participatif.fr »,
+		# jamais l'adresse complète de la page (qui peut contenir un jeton
+		# de vérification d'email)
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# Ce que le site n'utilise pas, il le refuse d'avance
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		# Ancienne forme de frame-ancestors, pour les vieux navigateurs
+		X-Frame-Options "DENY"
+		# Une fenêtre ouverte depuis le site ne peut pas le manipuler
+		Cross-Origin-Opener-Policy "same-origin"
+		# Ne pas annoncer « Caddy » et sa version aux curieux
+		-Server
+	}
 
 	# Le build de Vite, depuis la racine du dépôt (APP_HOME chez
 	# Clever Cloud ; « . » pour un essai en local)
