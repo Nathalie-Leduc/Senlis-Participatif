@@ -16,6 +16,18 @@ describe('En-têtes de sécurité', () => {
     const res = await request(app).get('/api/v1/health');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
   });
+
+  // S5-24 : même règle que le site (client/Caddyfile). Helmet la pose
+  // par défaut ; ce test empêche qu'un réglage futur la fasse sauter.
+  it('HSTS : un an, sous-domaines compris (HTTPS obligatoire, comme le site)', async () => {
+    const res = await request(app).get('/api/v1/health');
+    expect(res.headers['strict-transport-security']).toBe('max-age=31536000; includeSubDomains');
+  });
+
+  it('ne dit pas sur quel logiciel il tourne (pas de X-Powered-By: Express)', async () => {
+    const res = await request(app).get('/api/v1/health');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
 });
 
 describe('trust proxy', () => {

@@ -92,3 +92,14 @@ Le cerf est un **SVG inline** : zéro requête réseau, stylable en CSS, animabl
 ## Cartographie
 
 `MapView` encapsule react-leaflet (fonds OSM, périmètres GeoJSON, couche des quartiers statique dans `public/data/iris-senlis.geojson`, parkings de l'API avec points et traits). La carte est chargée en lazy (import dynamique) : elle ne pèse rien tant qu'elle n'est pas affichée — performance et éco-conception.
+
+## Sécurité : la CSP du site (S5-24)
+
+En production, `client/Caddyfile` envoie une **CSP** : le navigateur refuse tout script, style, image ou appel qui n'y figure pas. Vite ne l'envoie pas en développement, donc **une violation ne se voit qu'en production**. Règles à respecter :
+
+- **pas de balise `<style>`** dans le JSX : les styles vont dans `src/styles/` (les attributs `style={{…}}` restent permis) ;
+- **pas d'`eval`, de `new Function` ni de `dangerouslySetInnerHTML`** ;
+- **un nouveau site tiers** (API externe, fond de carte…) doit être ajouté à la directive correspondante du `Caddyfile` (`connect-src`, `img-src`…).
+
+`src/csp.test.js` vérifie ces trois points à chaque `npm test`. Pour un essai réel : `npm run build`, puis Caddy avec ce `Caddyfile` (`APP_HOME=.. CC_STATIC_PORT=8080 caddy run --config Caddyfile`), et la console du navigateur (une violation y apparaît en rouge, « Content Security Policy »).
+

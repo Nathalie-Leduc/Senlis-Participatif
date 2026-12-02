@@ -1,0 +1,57 @@
+// ══════════════════════════════════════════════════════════
+// Styles de pages d'administration — S5-24
+//
+// Ces règles vivaient dans des balises <style> écrites dans les pages
+// React. La CSP du site (client/Caddyfile) interdit désormais toute
+// balise <style> en ligne : seules nos feuilles de style sont
+// acceptées. Sans ce déménagement, la page des parkings perdait sa
+// mise en page et les statistiques s'imprimaient avec le menu.
+//
+// Analogie : les consignes étaient scotchées sur la porte de chaque
+// bureau ; le nouveau règlement interdit l'affichage sauvage, alors on
+// les range dans le classeur officiel — elles s'appliquent pareil.
+// ══════════════════════════════════════════════════════════
+
+// ── Parkings : carte à droite, qui reste visible pendant qu'on fait
+// défiler la liste ; l'une sous l'autre sur petit écran ──
+.admin-parkings {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+}
+
+.admin-parkings__map {
+  position: sticky;
+  top: 90px;
+}
+
+@media (max-width: 900px) {
+  .admin-parkings { grid-template-columns: 1fr; }
+  .admin-parkings__map { position: static; }
+}
+
+// ── Impression des statistiques (propositions, enquêtes) ──
+// .print-report marque la page à imprimer comme un rapport : SEULE
+// cette page perd le menu et le pied de page à l'impression (avant,
+// la règle n'existait que pendant que la page était affichée — :has()
+// garde ce comportement).
+.print-only { display: none; }
+
+@media print {
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+
+  body:has(.print-report) {
+    nav,
+    header,
+    footer { display: none !important; }
+  }
+
+  // Statistiques d'une proposition : cartes sans ombre, jamais coupées
+  .print-report--cards .card-joyful {
+    box-shadow: none !important;
+    border: 1px solid #ccc;
+    break-inside: avoid;
+  }
+}
