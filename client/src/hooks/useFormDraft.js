@@ -22,6 +22,19 @@
 //   draft.restore()→ renvoie les données retrouvées et ferme la question
 //   draft.discard()→ efface le brouillon retrouvé
 //   draft.clear()  → après un enregistrement réussi
+//
+// S5-24 (CI du 02/12) — règle 1 jugée sur le CONTENU, plus sur l'objet.
+// Après « Recommencer à zéro », un rendu supplémentaire pouvait
+// fabriquer un nouvel objet au contenu IDENTIQUE au point de départ
+// ({ answers: {}, step: 0 }) : comparé par identité, il passait pour
+// une modification, et un brouillon vide était réenregistré. Selon la
+// vitesse de la machine, ce rendu venait avant ou après : le test
+// passait sur un ordinateur, échouait sur GitHub.
+// Analogie : comparer deux photocopies en lisant le texte, pas en
+// regardant si c'est la même feuille.
+// Une fois qu'un brouillon existe, CHAQUE changement est enregistré,
+// même un retour au point de départ (sinon le brouillon garderait une
+// modification annulée).
 // ══════════════════════════════════════════════════════════
 
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -31,18 +44,22 @@ export function useFormDraft({ userId, scope, ready, snapshot, checkOnMount = fa
   // Initialisation « paresseuse » : en création, on cherche le brouillon
   // dès le premier rendu (pas d'effet → pas de rendu en double)
   const [pending, setPending] = useState(() => (checkOnMount ? loadDraft(userId, scope) : null));
-  // Le formulaire « tel qu'il était » au départ : tant que snapshot est
-  // le MÊME objet, rien n'a été modifié (règle 1)
-  const baselineRef = useRef(null);
+  // Le formulaire « tel qu'il était » au départ (règle 1)
+  const baselineRef = useRef(null); // contenu de départ (JSON), ou null
+  const savedRef = useRef(false); // un brouillon a-t-il déjà été enregistré ?
 
   useEffect(() => {
     if (!ready || pending) return; // règle 3
+    const content = JSON.stringify(snapshot);
     if (baselineRef.current === null) {
-      baselineRef.current = snapshot; // point de départ, rien à enregistrer
+      baselineRef.current = content; // point de départ, rien à enregistrer
+      savedRef.current = false;
       return;
     }
-    if (snapshot === baselineRef.current) return;
+    // Règle 1 : rien de modifié par rapport au départ → rien à garder
+    if (!savedRef.current && content === baselineRef.current) return;
     saveDraft(userId, scope, snapshot); // règle 2
+    savedRef.current = true;
   }, [ready, pending, snapshot, userId, scope]);
 
   const check = useCallback(() => setPending(loadDraft(userId, scope)), [userId, scope]);
