@@ -30,6 +30,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { databaseUrl } from '../lib/databaseUrl.js';
 import { encryptFile } from '../lib/backupCrypto.js';
+import { sslOptions } from '../lib/poolOptions.js';
 
 export const DEFAULT_RETENTION_DAYS = 30;
 // Garde-fou : si les sauvegardes s'arrêtaient pendant plus d'un mois
@@ -165,8 +166,8 @@ function run(command, args, options = {}) {
  */
 export async function extensionConfigTables(url) {
   const { default: pg } = await import('pg');
-  // Même connexion que l'API (lib/prisma.js) : l'adresse telle quelle
-  const client = new pg.Client({ connectionString: url });
+  // Même connexion que l'API (lib/prisma.js), chiffrée de la même façon
+  const client = new pg.Client({ connectionString: url, ssl: sslOptions() });
   try {
     await client.connect();
   } catch (err) {
@@ -220,6 +221,10 @@ export async function dumpDatabase(url, destination, pgDump = 'pg_dump') {
   const env = { ...process.env, PGPASSWORD: decodeURIComponent(u.password) };
   const sslmode = u.searchParams.get('sslmode');
   if (sslmode) env.PGSSLMODE = sslmode;
+  // S5-24 : même exigence que l'API. Par défaut, pg_dump chiffre « si
+  // possible » (prefer) ; avec DATABASE_SSL, il refuse de copier la
+  // base en clair.
+  else if (process.env.DATABASE_SSL) env.PGSSLMODE = 'require';
 
   await run(pgDump, pgDumpArgs(u, destination, excluded), { env });
 }

@@ -16,7 +16,7 @@
 // ══════════════════════════════════════════════════════════
 import { databaseUrl } from './databaseUrl.js';
 import { backupConfig } from '../services/backup.js';
-import { parsePoolMax } from './poolOptions.js';
+import { parsePoolMax, DATABASE_SSL_MODES } from './poolOptions.js';
 
 export function validateEnv(env = process.env) {
   const errors = [];
@@ -30,6 +30,14 @@ export function validateEnv(env = process.env) {
   // Recette du 02/12 : taille de la réserve de connexions (plan DEV)
   if (parsePoolMax(env.DATABASE_POOL_MAX) === null) {
     errors.push('DATABASE_POOL_MAX doit être un nombre entier de 1 à 100 (2 sur le plan DEV de Clever Cloud)');
+  }
+
+  // S5-24 partie 2 : chiffrement de la liaison avec la base
+  if (env.DATABASE_SSL && !DATABASE_SSL_MODES.includes(env.DATABASE_SSL)) {
+    errors.push(`DATABASE_SSL doit valoir ${DATABASE_SSL_MODES.join(' ou ')}`);
+  }
+  if (env.DATABASE_SSL === 'verify' && !env.DATABASE_SSL_CA?.includes('BEGIN CERTIFICATE')) {
+    errors.push('DATABASE_SSL=verify exige DATABASE_SSL_CA (le certificat d\'autorité, au format PEM)');
   }
 
   if (!env.JWT_SECRET || env.JWT_SECRET === 'REMPLACER_PAR_64_CARACTERES_ALEATOIRES') {
@@ -114,6 +122,12 @@ export function envWarnings(env = process.env) {
   //    sauvegarde nocturne n'est pas activée
   if (env.NODE_ENV === 'production' && env.CELLAR_ADDON_HOST && env.SENLIS_BACKUP_CRON !== 'true') {
     warnings.push('Un Cellar est relié, mais la sauvegarde nocturne est désactivée : SENLIS_BACKUP_CRON="true" manque (document 34 § 6 bis.2)');
+  }
+
+  // 3. S5-24 partie 2 : en production, la liaison avec la base doit
+  //    être chiffrée (document 34 § 6 ter.3)
+  if (env.NODE_ENV === 'production' && !env.DATABASE_SSL) {
+    warnings.push('Liaison avec la base NON chiffrée : DATABASE_SSL="require" manque (document 34 § 6 ter.3)');
   }
 
   return warnings;
