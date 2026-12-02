@@ -31,6 +31,7 @@ Procédure pas à pas : **document 34** du dépôt docs. L'API est une applicati
 | `CC_RUN_COMMAND` | `npm run start --workspace api` | Démarre l'API depuis le monorepo |
 | `CC_PRE_RUN_HOOK` | `npm run migrate:deploy --workspace api` | Migrations appliquées **avant** chaque démarrage ; en cas d'échec, l'ancienne version reste en ligne |
 | `CC_FS_BUCKET` | `/api/uploads:<hôte du FS Bucket>` | Le disque d'une application est effacé à chaque déploiement : les images des propositions vivent dans un FS Bucket |
+| `DATABASE_SSL` | `require` | Chiffre la liaison API ↔ base (S5-24). `require` : chiffré, certificat non vérifié (celui de Clever Cloud n'est pas signé par une autorité publique) ; `verify` : vérifié avec `DATABASE_SSL_CA` (certificat d'autorité PEM). Absent : en clair (développement), avec un avertissement au démarrage en production. S'applique aussi à la sauvegarde |
 | `DATABASE_POOL_MAX` | `2` | Connexions simultanées de l'API à la base (10 par défaut). **2 sur le plan DEV de Clever Cloud**, limité à 5 connexions au total : au-delà, PostgreSQL refuse et l'API répond 500. Les requêtes en trop attendent leur tour |
 | `SENLIS_PURGE_CRON` | `true` | Active la purge RGPD nocturne (`clevercloud/cron.json` → `clevercloud/purge.sh`, 3 h 17 UTC) |
 | `SENLIS_BACKUP_CRON` | `true` | Active la sauvegarde nocturne (`clevercloud/backup.sh`, 2 h 47 UTC) — voir « Sauvegardes » ci-dessous ; sa configuration est vérifiée au démarrage |

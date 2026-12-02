@@ -27,9 +27,43 @@ export function parsePoolMax(value) {
   return Number.isInteger(n) && n >= 1 && n <= 100 ? n : null;
 }
 
+// ── Chiffrement de la liaison API ↔ base (S5-24 partie 2) ─
+// La bibliothèque pg ne chiffre PAS si on ne le lui demande pas : sans
+// réglage, les requêtes (emails, réponses aux enquêtes…) circulaient en
+// clair entre l'API et PostgreSQL, sur le réseau de l'hébergeur.
+// Diagnostic du 02/12 : la base de Clever Cloud accepte TLS 1.3, mais
+// son certificat n'est pas signé par une autorité publique
+// (« certificate verify failed »).
+//
+// DATABASE_SSL :
+//   (absent)  → pas de chiffrement (développement, base locale)
+//   "require" → chiffré, certificat NON vérifié. Protège contre
+//               l'écoute ; pas contre un faux serveur. C'est le mode
+//               « require » de psql — et ce que fait déjà pg_dump.
+//   "verify"  → chiffré ET certificat vérifié avec l'autorité donnée
+//               dans DATABASE_SSL_CA (certificat PEM). Le niveau visé
+//               si Clever Cloud fournit son certificat d'autorité.
+//
+// Analogie : « require », c'est une enveloppe opaque remise à un
+// facteur qu'on ne vérifie pas ; « verify », la même enveloppe, remise
+// seulement après avoir contrôlé la carte du facteur.
+export const DATABASE_SSL_MODES = ['require', 'verify'];
+
+/** Option « ssl » de pg, ou undefined (pas de chiffrement) */
+export function sslOptions(env = process.env) {
+  if (env.DATABASE_SSL === 'require') return { rejectUnauthorized: false };
+  if (env.DATABASE_SSL === 'verify') {
+    // Dans une variable d'environnement, les retours à la ligne du PEM
+    // sont souvent écrits « \n » : on les remet en vrais retours
+    return { rejectUnauthorized: true, ca: env.DATABASE_SSL_CA?.replace(/\\n/g, '\n') };
+  }
+  return undefined;
+}
+
 export function poolOptions(env = process.env, connectionString) {
   return {
     connectionString,
+    ssl: sslOptions(env),
     max: parsePoolMax(env.DATABASE_POOL_MAX) ?? DEFAULT_POOL_MAX,
     // Une connexion inutilisée depuis 10 s est rendue à la base : sur
     // le plan DEV, chaque place compte (sauvegarde, psql, déploiement)

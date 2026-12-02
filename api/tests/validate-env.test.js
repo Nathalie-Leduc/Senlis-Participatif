@@ -23,6 +23,7 @@ const VALID_PROD_ENV = {
   SMTP_USER: 'contact@senlis-participatif.fr',
   SMTP_PASS: 'une-vraie-cle-smtp-brevo',
   CLIENT_URL: 'https://senlis-participatif.fr',
+  DATABASE_SSL: 'require', // S5-24 partie 2
 };
 
 describe('validateEnv — environnement de développement', () => {
@@ -161,5 +162,22 @@ describe('envWarnings — ce qui démarre mais mérite d\'être lu (S5-24)', () 
     expect(() => assertValidEnv({ ...VALID_PROD_ENV, SENLIS_BACKUP_CRO: 'true' }, (l) => lines.push(l))).not.toThrow();
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^⚠️ {2}Variable inconnue/);
+  });
+});
+
+describe('validateEnv — chiffrement de la liaison avec la base (S5-24 partie 2)', () => {
+  it('valeur inconnue refusée', () => {
+    expect(validateEnv({ ...VALID_PROD_ENV, DATABASE_SSL: 'oui' }).join('\n')).toMatch(/DATABASE_SSL doit valoir require ou verify/);
+  });
+
+  it('« verify » sans certificat d\'autorité : refusé', () => {
+    expect(validateEnv({ ...VALID_PROD_ENV, DATABASE_SSL: 'verify' }).join('\n')).toMatch(/DATABASE_SSL_CA/);
+  });
+
+  it('production sans DATABASE_SSL : démarre, mais l\'avertissement est écrit', () => {
+    const { DATABASE_SSL, ...sansSsl } = VALID_PROD_ENV;
+    expect(DATABASE_SSL).toBe('require');
+    expect(validateEnv(sansSsl)).toEqual([]);
+    expect(envWarnings(sansSsl).join('\n')).toMatch(/NON chiffrée/);
   });
 });
