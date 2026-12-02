@@ -135,7 +135,7 @@ export default function AdminSurveyStats() {
   };
 
   return (
-    <div className="wrap" style={{ padding: '32px 20px 60px', maxWidth: 900 }}>
+    <div className="wrap print-report" style={{ padding: '32px 20px 60px', maxWidth: 900 }}>
       <div className="no-print">
         <Link to="/admin/enquetes" style={{ color: '#6B6257', fontSize: 14 }}>← Retour aux enquêtes</Link>
       </div>
@@ -243,14 +243,8 @@ export default function AdminSurveyStats() {
         </div>
       </section>
 
-      <style>{`
-        .print-only { display: none; }
-        @media print {
-          .no-print { display: none !important; }
-          .print-only { display: block !important; }
-          nav, header, footer { display: none !important; }
-        }
-      `}</style>
+      {/* Styles d'impression : styles/_admin-pages.scss (S5-24 : plus de balise
+          style en ligne, interdite par la CSP du site) */}
     </div>
   );
 }

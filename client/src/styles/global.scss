@@ -7,6 +7,7 @@
 @use 'joy-layer';
 @use 'accessibility';
 @use 'not-found'; // S5R2-10 : page 404
+@use 'admin-pages'; // S5-24 : ex-<style> en ligne, interdits par la CSP
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 // S5R-12 (noté en S5R-09) : par défaut, les champs et les boutons

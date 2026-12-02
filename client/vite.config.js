@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import earlyHints from './vite/earlyHints.js';
 
 export default defineConfig({
-  plugins: [react()],
+  // earlyHints (S5-24) : preconnect vers l'API + préchargement des polices
+  plugins: [react(), earlyHints()],
   // Plus de réglage `esbuild` (S5R2-08, recette du 25/11) : depuis
   // Vitest 5, les tests passent eux aussi par oxc, comme Vite 8, qui
   // applique seul le JSX « automatique » (composants sans import React).

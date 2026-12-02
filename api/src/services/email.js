@@ -15,15 +15,34 @@ import nodemailer from 'nodemailer';
 const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
 const EMAIL_FROM = process.env.EMAIL_FROM || 'Senlis Participatif <no-reply@senlis-participatif.fr>';
 
+/**
+ * Réglages SMTP (fonction pure, testée).
+ *
+ * S5-24 — requireTLS en production : sur le port 587, la connexion
+ * commence en clair, puis passe en chiffré (STARTTLS) SI le serveur le
+ * propose. Un intermédiaire malveillant pourrait effacer cette
+ * proposition : Nodemailer enverrait alors l'identifiant et la clé
+ * Brevo… en clair. Avec requireTLS, pas de chiffrement = pas d'envoi.
+ *
+ * Analogie : refuser de dicter un code par téléphone si l'on n'est pas
+ * sûr que la ligne est sécurisée, plutôt que de le dicter quand même.
+ *
+ * En développement (Mailtrap) et en test, le réglage reste souple.
+ */
+export function smtpOptions(env = process.env) {
+  return {
+    host: env.SMTP_HOST,
+    port: parseInt(env.SMTP_PORT || '2525', 10),
+    requireTLS: env.NODE_ENV === 'production',
+    auth: {
+      user: env.SMTP_USER,
+      pass: env.SMTP_PASS,
+    },
+  };
+}
+
 // Crée le transporteur SMTP une seule fois (connexion réutilisée)
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST,
-  port: parseInt(process.env.SMTP_PORT || '2525', 10),
-  auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
-  },
-});
+const transporter = nodemailer.createTransport(smtpOptions());
 
 /**
  * Adresse masquée pour les journaux du serveur (S5A-06, minimisation) :
