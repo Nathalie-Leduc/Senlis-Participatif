@@ -148,6 +148,45 @@ function run(command, args, options = {}) {
 }
 
 /**
+ * Tables de CONFIGURATION des extensions (ex. public.spatial_ref_sys de
+ * PostGIS, que Clever Cloud installe dans « public »).
+ *
+ * Essai de restauration du 01/12 : même avec --schema=public, pg_dump
+ * copie leurs données, car l'extension les déclare « à sauvegarder »
+ * (pg_extension_config_dump). Mais l'extension elle-même n'est pas
+ * copiée : à la restauration, la table n'existe pas →
+ * « la relation public.spatial_ref_sys n'existe pas ».
+ *
+ * Plutôt que de viser seulement PostGIS, on demande à la base la liste
+ * de TOUTES ces tables (le catalogue pg_extension reste lisible sur le
+ * plan DEV), et on les exclut. L'application n'en utilise aucune.
+ *
+ * @returns {Promise<string[]>} noms qualifiés et protégés, ex. "public"."spatial_ref_sys"
+ */
+export async function extensionConfigTables(url) {
+  const { default: pg } = await import('pg');
+  // Même connexion que l'API (lib/prisma.js) : l'adresse telle quelle
+  const client = new pg.Client({ connectionString: url });
+  try {
+    await client.connect();
+  } catch (err) {
+    throw new Error(`connexion à la base impossible : ${err.message}`, { cause: err });
+  }
+  try {
+    const { rows } = await client.query(`
+      SELECT format('%I.%I', n.nspname, c.relname) AS name
+      FROM pg_extension e
+      CROSS JOIN LATERAL unnest(e.extconfig) AS t(oid)
+      JOIN pg_class c ON c.oid = t.oid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      ORDER BY 1`);
+    return rows.map((r) => r.name);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
  * Copie la base avec pg_dump.
  *
  * L'adresse est découpée plutôt que passée telle quelle :
@@ -176,16 +215,30 @@ function run(command, args, options = {}) {
  * seulement le contenu de l'appartement — c'est tout ce qu'il nous faut.
  */
 export async function dumpDatabase(url, destination, pgDump = 'pg_dump') {
+  const excluded = await extensionConfigTables(url);
   const u = new URL(url);
   const env = { ...process.env, PGPASSWORD: decodeURIComponent(u.password) };
   const sslmode = u.searchParams.get('sslmode');
   if (sslmode) env.PGSSLMODE = sslmode;
 
-  await run(pgDump, [
+  await run(pgDump, pgDumpArgs(u, destination, excluded), { env });
+}
+
+/**
+ * Options de pg_dump (fonction pure, testée sans base de données).
+ * @param {URL} u adresse de la base, déjà découpée
+ * @param {string[]} excluded tables d'extension à laisser de côté
+ */
+export function pgDumpArgs(u, destination, excluded = []) {
+  return [
     '--format=plain', // SQL lisible, restauré avec psql (voir plus haut)
     '--compress=6', // gzip : quelques Mo deviennent quelques centaines de ko
     '--no-subscriptions', // évite une requête sur pg_database (plan DEV)
     '--schema=public', // nos données seulement, sans les extensions de l'hébergeur
+    // … ni les tables de configuration de ces extensions (voir plus haut).
+    // Les guillemets de format('%I.%I') évitent qu'un « _ » ou une
+    // majuscule soient pris pour un motif.
+    ...excluded.map((table) => `--exclude-table=${table}`),
     '--clean', // le fichier commence par effacer les tables…
     '--if-exists', // … sans erreur si elles n'existent pas (base neuve)
     '--no-owner', // l'utilisateur de la base change d'une installation à l'autre
@@ -195,7 +248,7 @@ export async function dumpDatabase(url, destination, pgDump = 'pg_dump') {
     `--username=${decodeURIComponent(u.username)}`,
     `--dbname=${decodeURIComponent(u.pathname.slice(1))}`,
     `--file=${destination}`,
-  ], { env });
+  ];
 }
 
 /**

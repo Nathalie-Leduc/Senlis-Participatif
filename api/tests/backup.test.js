@@ -12,11 +12,13 @@ import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { URL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import path from 'node:path';
 import { encryptFile, decryptFile } from '../src/lib/backupCrypto.js';
 import {
   backupConfig, backupKey, selectExpired, runBackup, formatSize, KEEP_AT_LEAST,
+  pgDumpArgs, extensionConfigTables,
 } from '../src/services/backup.js';
 import { seedProposal } from './helpers.js';
 
@@ -201,6 +203,12 @@ describe('Noms des fichiers et rétention', () => {
 });
 
 // ── De bout en bout ───────────────────────────────────────
+describe('extensionConfigTables', () => {
+  it('base de test sans extension à configuration : liste vide', async () => {
+    expect(await extensionConfigTables(process.env.DATABASE_URL)).toEqual([]);
+  });
+});
+
 describe.skipIf(!HAS_PG_TOOLS)('runBackup — de bout en bout (vrai pg_dump)', () => {
   it('base et images envoyées chiffrées, relisibles, anciennes copies effacées', async () => {
     // Une donnée reconnaissable dans la base…
@@ -262,13 +270,37 @@ describe.skipIf(!HAS_PG_TOOLS)('runBackup — de bout en bout (vrai pg_dump)', (
     expect(storage.objects.size).toBe(1);
   });
 
-  it('pg_dump en échec : erreur claire, et AUCUNE ancienne copie effacée', async () => {
+  it('base injoignable : erreur claire, et AUCUNE ancienne copie effacée', async () => {
     const old = { key: 'postgres/senlis-tres-vieille', lastModified: new Date(Date.now() - 90 * DAY), body: Buffer.from('') };
     const storage = memoryStorage([old]);
     const env = { ...ENV, DATABASE_URL: 'postgresql://personne:faux@localhost:5432/base_inexistante' };
 
-    await expect(runBackup({ env, storage })).rejects.toThrow(/pg_dump a échoué/);
+    await expect(runBackup({ env, storage })).rejects.toThrow(/connexion à la base impossible/);
     expect(storage.objects.has(old.key)).toBe(true);
+  });
+});
+
+// ── Options de pg_dump (plan DEV de Clever Cloud) ─────────
+describe('pgDumpArgs — options compatibles avec le plan DEV', () => {
+  const u = new URL('postgresql://senlis:secret@pg.example:5432/senlis_prod?schema=public&sslmode=require');
+  const args = pgDumpArgs(u, '/tmp/base.sql.gz', ['"public"."spatial_ref_sys"']);
+
+  it('SQL compressé, schéma public seulement, sans abonnements (pg_database interdite)', () => {
+    expect(args).toEqual(expect.arrayContaining([
+      '--format=plain', '--no-subscriptions', '--schema=public', '--clean', '--if-exists', '--no-owner', '--no-privileges',
+    ]));
+    expect(args).not.toContain('--format=custom');
+    expect(args).not.toContain('--create');
+  });
+
+  it('exclut les tables de configuration des extensions (PostGIS : spatial_ref_sys)', () => {
+    expect(args).toContain('--exclude-table="public"."spatial_ref_sys"');
+  });
+
+  it('jamais le mot de passe ni les options de Prisma dans la ligne de commande', () => {
+    expect(args.join(' ')).not.toContain('secret');
+    expect(args.join(' ')).not.toContain('schema=public&');
+    expect(args).toContain('--dbname=senlis_prod');
   });
 });
 
