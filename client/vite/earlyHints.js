@@ -2,52 +2,38 @@
 // Greffon Vite « indices de chargement » — S5-24 (piste Lighthouse)
 //
 // Au premier affichage, le navigateur découvre les choses en cascade :
-// index.html → le JS et le CSS → (le CSS) les polices → (le JS) l'API.
-// Chaque étape attend la précédente. Ce greffon ajoute dans index.html,
-// au moment du build, deux sortes d'indices :
+// index.html → le JS → l'API. Ce greffon ajoute dans index.html, au
+// moment du build :
 //
 //   <link rel="preconnect" href="https://api.senlis-participatif.fr" crossorigin>
 //     → « tu vas parler à l'API : ouvre la connexion (DNS, TLS) dès
-//       maintenant ». Gagne une ou deux allers-retours réseau.
-//   <link rel="preload" href="/assets/public-sans-latin-…woff2" as="font" …>
-//     → « tu auras besoin de cette police : télécharge-la sans attendre
-//       d'avoir lu le CSS ». Le texte s'affiche plus vite, sans saut.
+//       maintenant ». Gagne un ou deux allers-retours réseau.
 //
-// Analogie : au restaurant, commander le dessert en même temps que le
-// plat — il arrive au bon moment au lieu d'attendre qu'on le demande.
+// Analogie : au restaurant, prévenir la cuisine dès l'arrivée qu'on
+// commandera — le four chauffe pendant qu'on lit la carte.
 //
-// Seules les polices « latin » des deux familles sont préchargées : le
-// français courant n'utilise qu'elles. Les variantes « latin-ext »
-// (lettres d'Europe de l'Est…) restent chargées à la demande.
-// « crossorigin » est obligatoire : sans lui, le navigateur ouvre une
-// seconde connexion et télécharge la police deux fois.
+// « crossorigin » : les appels à l'API se font sans cookies (mode CORS
+// « anonyme ») ; sans cet attribut, le navigateur ne réutiliserait pas
+// la connexion préparée.
+//
+// ── Recette du 02/12 : plus de préchargement des polices ──
+// Le greffon préchargeait aussi les deux polices principales. Chrome
+// s'en servait ; Firefox, lui, ne rapprochait pas le fichier préchargé
+// de celui demandé par la feuille de style (« ressource préchargée non
+// utilisée ») — donc deux téléchargements au lieu d'un. Le gain était
+// faible : la feuille de style arrive très tôt, et font-display: swap
+// affiche le texte tout de suite avec une police de secours. Retiré.
 // ══════════════════════════════════════════════════════════
-
-// Polices préchargées : nom du fichier produit par Vite (avec empreinte)
-export const PRELOADED_FONTS = /(?:^|\/)(fraunces-latin-opsz|public-sans-latin-wght)-normal-[\w-]+\.woff2$/;
 
 /**
  * Les balises à ajouter. Fonction pure, testée sans lancer Vite.
  * @param {string|undefined} apiUrl VITE_API_URL (ex. https://api.…/api/v1)
- * @param {string[]} fileNames fichiers produits par le build
  */
-export function earlyHintTags(apiUrl, fileNames) {
-  const tags = [];
-
-  if (apiUrl) {
-    // preconnect ne veut que l'origine (protocole + hôte), pas le chemin
-    const { origin } = new URL(apiUrl);
-    tags.push({ tag: 'link', attrs: { rel: 'preconnect', href: origin, crossorigin: '' }, injectTo: 'head' });
-  }
-
-  for (const name of fileNames.filter((f) => PRELOADED_FONTS.test(f)).sort()) {
-    tags.push({
-      tag: 'link',
-      attrs: { rel: 'preload', href: `/${name}`, as: 'font', type: 'font/woff2', crossorigin: '' },
-      injectTo: 'head',
-    });
-  }
-  return tags;
+export function earlyHintTags(apiUrl) {
+  if (!apiUrl) return [];
+  // preconnect ne veut que l'origine (protocole + hôte), pas le chemin
+  const { origin } = new URL(apiUrl);
+  return [{ tag: 'link', attrs: { rel: 'preconnect', href: origin, crossorigin: '' }, injectTo: 'head' }];
 }
 
 export default function earlyHints() {
@@ -59,9 +45,9 @@ export default function earlyHints() {
       apiUrl = config.env.VITE_API_URL;
     },
     transformIndexHtml: {
-      order: 'post', // après Vite : les noms définitifs des fichiers sont connus
-      handler(_html, ctx) {
-        return earlyHintTags(apiUrl, Object.keys(ctx.bundle ?? {}));
+      order: 'post',
+      handler() {
+        return earlyHintTags(apiUrl);
       },
     },
   };

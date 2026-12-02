@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import earlyHints from './vite/earlyHints.js';
 
 export default defineConfig({
-  // earlyHints (S5-24) : preconnect vers l'API + préchargement des polices
+  // earlyHints (S5-24) : preconnect vers l'API
   plugins: [react(), earlyHints()],
   // Plus de réglage `esbuild` (S5R2-08, recette du 25/11) : depuis
   // Vitest 5, les tests passent eux aussi par oxc, comme Vite 8, qui
